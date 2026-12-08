@@ -1,3 +1,51 @@
 spring:
   application:
     name: Bachelor-Cost-Monitoring-System-Backend
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/bachelor-cost-monitoring-system}
+    username: ${DB_USER:postgres}
+    password: ${DB_PASS:Shihab14032001}
+    hikari:
+      maximum-pool-size: 10
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc.time_zone: UTC
+        format_sql: false
+    open-in-view: false
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+  jackson:
+    datatype:
+      datetime:
+        write-dates-as-timestamps: false
+    default-property-inclusion: non_null
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:c33be61827115c4d11d4fdbaf3d2238f8bb94ac48daecedc330c68257a8b0242}
+    access-ttl-minutes: 15
+    refresh-ttl-days: 30
+  cors:
+    allowed-origins: ${CORS_ORIGINS:*}
+  setup:
+    setup-token: ${SETUP_TOKEN:let-me-in}
+
+springdoc:
+  swagger-ui:
+    path: /docs
+
+logging:
+  level:
+    bachelor.costmonitoring: INFO
+
+server:
+  port: 4000
+  address: 0.0.0.0
+  request:
+    header:
+      forwarded:
+        strategy: framework
