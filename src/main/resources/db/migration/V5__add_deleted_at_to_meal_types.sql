@@ -1,0 +1,1 @@
+ALTER TABLE meal_types ADD COLUMN deleted_at DATE;
