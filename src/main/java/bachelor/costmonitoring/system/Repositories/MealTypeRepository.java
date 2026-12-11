@@ -8,4 +8,5 @@ import java.util.UUID;
 
 public interface MealTypeRepository extends JpaRepository<MealType, UUID> {
     List<MealType> findByHouseIdAndActiveTrueOrderBySortOrderAsc(UUID houseId);
+    List<MealType> findByHouseIdOrderBySortOrderAsc(UUID id);
 }
