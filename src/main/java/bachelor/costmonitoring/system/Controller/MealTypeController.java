@@ -17,7 +17,10 @@ public class MealTypeController {
     private final MealTypeService service;
 
     @GetMapping
-    public List<MealType> list() {
+    public List<MealType> list(@RequestParam(defaultValue = "false") boolean includeInactive) {
+        if (includeInactive) {
+            return service.listAll(); // You'll need to add this method to Service to fetch all types
+        }
         return service.list();
     }
 
