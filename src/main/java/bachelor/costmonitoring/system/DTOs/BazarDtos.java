@@ -17,4 +17,11 @@ public final class BazarDtos {
             @NotBlank String itemName,
             @NotNull @Positive BigDecimal price
     ) {}
+
+    public record UpdateBazarRequest(
+            @NotNull UUID memberId,
+            @NotNull LocalDate date,
+            @NotBlank String itemName,
+            @NotNull @Positive BigDecimal price
+    ) {}
 }
