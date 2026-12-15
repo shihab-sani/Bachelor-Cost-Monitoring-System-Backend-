@@ -35,6 +35,9 @@ public class MealTypeService {
         MealType type = new MealType();
         type.setHouseId(houseService.currentHouse().getId());
         type.setName(name.trim());
+        type.setActive(true);
+        type.setCreatedDate(LocalDate.now());
+        type.setDeletedAt(null);
 
         List<MealType> existing = listAll();
         type.setSortOrder(existing.isEmpty() ? 0 : existing.get(existing.size() - 1).getSortOrder() + 1);
@@ -47,7 +50,9 @@ public class MealTypeService {
         MealType type = repo.findById(id)
                 .orElseThrow(() -> ApiException.notFound("Meal type not found"));
         type.setActive(false);
-        type.setDeletedAt(LocalDate.now()); // <-- TRACK DELETION DATE
+        if (type.getDeletedAt() == null) {
+            type.setDeletedAt(LocalDate.now());
+        }
         repo.save(type);
     }
 }
