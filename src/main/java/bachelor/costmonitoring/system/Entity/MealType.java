@@ -35,8 +35,11 @@ public class MealType {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
+    @Column(name = "created_date", nullable = false)
+    private LocalDate createdDate = LocalDate.now();
+
     @Column(name = "deleted_at")
-    private LocalDate deletedAt; // <-- ADDED THIS
+    private LocalDate deletedAt;
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt = Instant.now();
