@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
@@ -40,6 +41,28 @@ public class BazarService {
         audit.log(Action.CREATE, "BazarItem", saved.getId().toString(),
                 m.getName() + " added " + saved.getItemName() + " ৳" + saved.getPrice(),
                 null, saved.getItemName());
+        return saved;
+    }
+
+    @Transactional
+    public BazarItem update(UUID id, BazarDtos.UpdateBazarRequest req) {
+        BazarItem b = repo.findById(id)
+                .orElseThrow(() -> ApiException.notFound("Bazar item not found"));
+        monthService.requireOpen(b.getMonthId());
+
+        Member m = memberService.require(req.memberId());
+        BigDecimal oldPrice = b.getPrice();
+        String oldName = b.getItemName();
+
+        b.setMemberId(req.memberId());
+        b.setEntryDate(req.date());
+        b.setItemName(req.itemName());
+        b.setPrice(req.price());
+        BazarItem saved = repo.save(b);
+
+        audit.log(Action.UPDATE, "BazarItem", saved.getId().toString(),
+                m.getName() + " edited bazar " + saved.getItemName() + " ৳" + saved.getPrice(),
+                oldName + " ৳" + oldPrice, saved.getItemName() + " ৳" + saved.getPrice());
         return saved;
     }
 

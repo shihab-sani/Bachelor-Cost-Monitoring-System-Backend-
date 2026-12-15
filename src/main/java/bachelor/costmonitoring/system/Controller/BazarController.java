@@ -29,6 +29,12 @@ public class BazarController {
         return mapper.toDto(service.create(monthId, req));
     }
 
+    @PutMapping("/bazar/{id}")
+    @PreAuthorize("@perm.can(authentication, 'BAZAR_EDIT') or @perm.isAdmin(authentication)")
+    public BazarDtos.BazarDto update(@PathVariable UUID id, @Valid @RequestBody BazarDtos.UpdateBazarRequest req) {
+        return mapper.toDto(service.update(id, req));
+    }
+
     @DeleteMapping("/bazar/{id}")
     @PreAuthorize("@perm.can(authentication, 'BAZAR_EDIT') or @perm.isAdmin(authentication)")
     public void delete(@PathVariable UUID id) {
