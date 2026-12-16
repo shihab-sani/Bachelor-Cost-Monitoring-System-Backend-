@@ -10,10 +10,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -21,6 +23,7 @@ public class MonthSummaryService {
     private final MonthSummaryCalculator calculator;
     private final MemberRepository memberRepo;
     private final MealEntryRepository mealRepo;
+    private final MealTypeRepository mealTypeRepo;
     private final BazarRepository bazarRepo;
     private final UtilityItemRepository utilityRepo;
     private final UtilitySplitRepository splitRepo;
@@ -31,12 +34,42 @@ public class MonthSummaryService {
         UUID monthId = month.getId();
         List<Member> members = memberRepo.findByHouseIdOrderByNameAsc(month.getHouseId());
 
+        List<MealType> allTypes = mealTypeRepo.findByHouseIdOrderBySortOrderAsc(month.getHouseId());
+        Map<UUID, MealType> typeById = allTypes.stream()
+                .collect(Collectors.toMap(MealType::getId, t -> t));
+
+        LocalDate today = LocalDate.now();
+
         Map<UUID, Integer> meals = new HashMap<>();
         for (MealEntry e : mealRepo.findByMonthId(monthId)) {
-            // Sum up all dynamic meal types (Lunch, Dinner, Breakfast, etc.)
-            int count = e.getMealCounts() != null
-                    ? e.getMealCounts().values().stream().mapToInt(Integer::intValue).sum()
-                    : 0;
+            if (e.getEntryDate().isAfter(today)) continue;
+
+            int count = 0;
+            if (e.getMealCounts() != null) {
+                for (Map.Entry<String, Integer> entry : e.getMealCounts().entrySet()) {
+                    UUID typeId;
+                    try {
+                        typeId = UUID.fromString(entry.getKey());
+                    } catch (IllegalArgumentException ex) {
+                        continue;
+                    }
+                    MealType type = typeById.get(typeId);
+                    if (type == null) continue;
+
+                    LocalDate entryDate = e.getEntryDate();
+                    LocalDate created = type.getCreatedDate() != null
+                            ? type.getCreatedDate()
+                            : (type.getCreatedAt() != null
+                            ? type.getCreatedAt().atZone(java.time.ZoneId.of("Asia/Dhaka")).toLocalDate()
+                            : null);
+                    LocalDate deleted = type.getDeletedAt();
+
+                    if (created != null && created.isAfter(entryDate)) continue;
+                    if (deleted != null && !entryDate.isBefore(deleted)) continue;
+
+                    count += entry.getValue() != null ? entry.getValue() : 0;
+                }
+            }
             meals.merge(e.getMemberId(), count, Integer::sum);
         }
 
@@ -47,67 +80,65 @@ public class MonthSummaryService {
 
         Map<UUID, BigDecimal> utilityShare = computeUtilityShares(month, members);
 
+        List<Member> active = members.stream().filter(Member::isActive).toList();
+        int activeCount = active.size();
+
+        BigDecimal houseRent = month.getHouseRent() != null ? month.getHouseRent() : BigDecimal.ZERO;
+        BigDecimal rentPerPerson = activeCount == 0
+                ? BigDecimal.ZERO
+                : houseRent.divide(BigDecimal.valueOf(activeCount), 2, RoundingMode.HALF_UP);
+
+        Map<UUID, BigDecimal> rentShare = new HashMap<>();
+        for (Member m : members) {
+            rentShare.put(m.getId(), m.isActive() ? rentPerPerson : BigDecimal.ZERO);
+        }
+
         List<MonthSummaryCalculator.MemberSummaryResult> results =
-                calculator.calculate(members, meals, bazar, utilityShare);
+                calculator.calculate(members, meals, bazar, utilityShare, rentShare);
 
         BigDecimal totalUtility = results.stream()
                 .map(MonthSummaryCalculator.MemberSummaryResult::utilityShare)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        List<MonthSummaryDtos.MemberSummary> dtos = results.stream().map(r -> new MonthSummaryDtos.MemberSummary(
-                r.memberId(), r.memberName(), r.meals(), r.bazar(), r.mealCost(),
-                r.remaining(), r.utilityShare(), r.payable())).toList();
+        BigDecimal utilityPerPerson = activeCount == 0
+                ? BigDecimal.ZERO
+                : totalUtility.divide(BigDecimal.valueOf(activeCount), 2, RoundingMode.HALF_UP);
 
         int totalMeals = meals.values().stream().mapToInt(Integer::intValue).sum();
         BigDecimal totalBazar = bazar.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal perMeal = totalMeals == 0 ? BigDecimal.ZERO
+        BigDecimal perMeal = totalMeals == 0
+                ? BigDecimal.ZERO
                 : totalBazar.divide(BigDecimal.valueOf(totalMeals), 4, RoundingMode.HALF_UP);
 
-        return new MonthSummaryDtos.MonthSummaryDto(monthId, totalMeals, totalBazar, totalUtility, perMeal, dtos);
-    }
+        List<MonthSummaryDtos.MemberSummary> dtos = results.stream().map(r ->
+                new MonthSummaryDtos.MemberSummary(
+                        r.memberId(),
+                        r.memberName(),
+                        r.meals(),
+                        r.bazar(),
+                        r.mealCost(),
+                        r.remaining(),
+                        r.utilityShare(),
+                        r.houseRentShare(),
+                        r.payable()
+                )
+        ).toList();
 
-    /** Store snapshot rows for the month (used at close). */
-    @Transactional
-    public void snapshot(BillingMonth month) {
-        MonthSummaryDtos.MonthSummaryDto computed = compute(month);
-        summaryRepo.deleteByMonthId(month.getId());
-        for (MonthSummaryDtos.MemberSummary m : computed.members()) {
-            MonthSummary s = new MonthSummary();
-            s.setMonthId(month.getId());
-            s.setMemberId(m.memberId());
-            s.setMeals(m.meals());
-            s.setBazar(m.bazar());
-            s.setMealCost(m.mealCost());
-            s.setRemaining(m.remaining());
-            s.setUtilityShare(m.utilityShare());
-            s.setPayable(m.payable());
-            s.setPerMealRate(computed.perMealRate());
-            summaryRepo.save(s);
-        }
+        return new MonthSummaryDtos.MonthSummaryDto(
+                monthId,
+                totalMeals,
+                totalBazar,
+                totalUtility,
+                perMeal,
+                houseRent,
+                rentPerPerson,
+                utilityPerPerson,
+                dtos
+        );
     }
 
     public MonthSummaryDtos.MonthSummaryDto forMonth(BillingMonth month) {
-        // If closed, use snapshot; otherwise compute live.
-        if (month.getStatus() == MonthStatus.CLOSED) {
-            List<MonthSummary> rows = summaryRepo.findByMonthId(month.getId());
-            if (!rows.isEmpty()) {
-                BigDecimal perMeal = rows.getFirst().getPerMealRate();
-                int totalMeals = rows.stream().mapToInt(MonthSummary::getMeals).sum();
-                BigDecimal totalBazar = rows.stream().map(MonthSummary::getBazar)
-                        .reduce(BigDecimal.ZERO, BigDecimal::add);
-                BigDecimal totalUtility = rows.stream().map(MonthSummary::getUtilityShare)
-                        .reduce(BigDecimal.ZERO, BigDecimal::add);
-                List<MonthSummaryDtos.MemberSummary> dtos = rows.stream().map(r -> {
-                    Member mem = memberRepo.findById(r.getMemberId()).orElse(null);
-                    return new MonthSummaryDtos.MemberSummary(r.getMemberId(),
-                            mem != null ? mem.getName() : "?",
-                            r.getMeals(), r.getBazar(), r.getMealCost(), r.getRemaining(),
-                            r.getUtilityShare(), r.getPayable());
-                }).toList();
-                return new MonthSummaryDtos.MonthSummaryDto(month.getId(), totalMeals, totalBazar,
-                        totalUtility, perMeal, dtos);
-            }
-        }
+        // Always compute live since month close is automated/dynamic now
         return compute(month);
     }
 
