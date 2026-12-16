@@ -13,9 +13,10 @@ import java.util.UUID;
 public class MonthSummaryCalculator {
     public List<MemberSummaryResult> calculate(
             List<Member> members,
-            Map<UUID, Integer> mealsByMember,
-            Map<UUID, BigDecimal> bazarByMember,
-            Map<UUID, BigDecimal> utilityShareByMember) {
+            Map<java.util.UUID, Integer> mealsByMember,
+            Map<java.util.UUID, BigDecimal> bazarByMember,
+            Map<java.util.UUID, BigDecimal> utilityShareByMember,
+            Map<java.util.UUID, BigDecimal> rentShareByMember) {
 
         int totalMeals = mealsByMember.values().stream().mapToInt(Integer::intValue).sum();
         BigDecimal totalBazar = bazarByMember.values().stream()
@@ -33,15 +34,16 @@ public class MonthSummaryCalculator {
             BigDecimal remaining = bazar.subtract(mealCost);
             BigDecimal utility = utilityShareByMember.getOrDefault(m.getId(), BigDecimal.ZERO)
                     .setScale(2, RoundingMode.HALF_UP);
-            BigDecimal payable = utility.subtract(remaining)
-                    .setScale(2, RoundingMode.HALF_UP);
+            BigDecimal rent = rentShareByMember.getOrDefault(m.getId(), BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal payable = utility.add(rent).subtract(remaining).setScale(2, RoundingMode.HALF_UP);
+
             return new MemberSummaryResult(m.getId(), m.getName(), meals, bazar,
-                    mealCost, remaining, utility, payable, perMeal);
+                    mealCost, remaining, utility, rent, payable, perMeal);
         }).toList();
     }
 
     public record MemberSummaryResult(
             UUID memberId, String memberName, int meals,
             BigDecimal bazar, BigDecimal mealCost, BigDecimal remaining,
-            BigDecimal utilityShare, BigDecimal payable, BigDecimal perMealRate) {}
+            BigDecimal utilityShare, BigDecimal houseRentShare, BigDecimal payable, BigDecimal perMealRate) {}
 }
