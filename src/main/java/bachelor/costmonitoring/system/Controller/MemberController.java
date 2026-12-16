@@ -1,9 +1,7 @@
 package bachelor.costmonitoring.system.Controller;
 
 import bachelor.costmonitoring.system.DTOs.MemberDtos;
-import bachelor.costmonitoring.system.Entity.Member;
 import bachelor.costmonitoring.system.Mapper.MemberMapper;
-import bachelor.costmonitoring.system.Repositories.MemberRepository;
 import bachelor.costmonitoring.system.Services.MemberService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -11,6 +9,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -19,7 +18,7 @@ import java.util.UUID;
 public class MemberController {
     private final MemberService service;
     private final MemberMapper memberMapper;
-    private final MemberRepository memberRepo;
+    private final MemberService memberService;
 
     @GetMapping
     public List<MemberDtos.MemberDto> list() {
@@ -46,12 +45,9 @@ public class MemberController {
 
     @PatchMapping("/{id}/preference")
     @PreAuthorize("@perm.isAdmin(authentication) or @perm.can(authentication, 'MEAL_EDIT')")
-    public void updatePreference(@PathVariable UUID id, @RequestBody MemberDtos.UpdatePreferenceRequest req) {
-        Member member = service.require(id);
-        member.setMealPreference(req.mealPreference());
-        if (req.customMealCounts() != null) {
-            member.setCustomMealCounts(req.customMealCounts());
-        }
-        memberRepo.save(member);
+    public void updatePreference(@PathVariable UUID id, @RequestBody Map<String, Object> body) {
+        String pref = (String) body.get("mealPreference");
+        Map<String, Integer> custom = (Map<String, Integer>) body.get("customMealCounts");
+        memberService.updatePreference(id, pref, custom);
     }
 }
