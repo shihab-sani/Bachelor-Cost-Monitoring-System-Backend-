@@ -8,7 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Instant;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
@@ -45,6 +45,18 @@ public class BillingMonthService {
             }
         }
         return m;
+    }
+
+    @Transactional
+    public BillingMonth updateHouseRent(UUID id, BigDecimal amount) {
+        BillingMonth m = require(id);
+        BigDecimal old = m.getHouseRent() != null ? m.getHouseRent() : BigDecimal.ZERO;
+        m.setHouseRent(amount);
+        BillingMonth saved = repo.save(m);
+        audit.log(Action.UPDATE, "BillingMonth", id.toString(),
+                "Updated house rent for " + m.getYear() + "-" + m.getMonth(),
+                old, amount);
+        return saved;
     }
 
     @Transactional

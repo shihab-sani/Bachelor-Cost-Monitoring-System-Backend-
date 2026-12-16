@@ -1,6 +1,5 @@
 package bachelor.costmonitoring.system.Controller;
 
-import bachelor.costmonitoring.system.Common.CurrentUser;
 import bachelor.costmonitoring.system.DTOs.BillingDtos;
 import bachelor.costmonitoring.system.Mapper.BillingMapper;
 import bachelor.costmonitoring.system.Services.BillingMonthService;
@@ -23,7 +22,7 @@ public class BillingMonthController {
     public List<BillingDtos.MonthDto> list() {
         return service.list().stream().map(m -> {
             String status = service.getCalculatedStatus(m);
-            return new BillingDtos.MonthDto(m.getId(), m.getYear(), m.getMonth(), status, m.getClosedAt());
+            return new BillingDtos.MonthDto(m.getId(), m.getYear(), m.getMonth(), status, m.getClosedAt(), m.getHouseRent());
         }).toList();
     }
 
@@ -31,5 +30,11 @@ public class BillingMonthController {
     @PreAuthorize("@perm.can(authentication, 'MONTH_CLOSE') or @perm.isAdmin(authentication)")
     public BillingDtos.MonthDto create(@Valid @RequestBody BillingDtos.CreateMonthRequest req) {
         return billingMapper.toDto(service.create(req.year(), req.month()));
+    }
+
+    @PutMapping("/{id}/house-rent")
+    @PreAuthorize("@perm.can(authentication, 'UTILITY_EDIT') or @perm.isAdmin(authentication)")
+    public BillingDtos.MonthDto updateHouseRent(@PathVariable UUID id, @Valid @RequestBody BillingDtos.UpdateHouseRentRequest req) {
+        return billingMapper.toDto(service.updateHouseRent(id, req.houseRent()));
     }
 }
