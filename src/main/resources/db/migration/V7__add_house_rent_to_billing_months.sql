@@ -1,0 +1,2 @@
+ALTER TABLE billing_months
+    ADD COLUMN house_rent NUMERIC(12,2) NOT NULL DEFAULT 0;
